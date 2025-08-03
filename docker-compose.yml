@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongo:
+    image: mongo:6.0
+    container_name: securepass-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: securepass
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - securepass-network
+
+  # Backend API Server
+  api:
+    build: ./server
+    container_name: securepass-api
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      MONGODB_URI: mongodb://admin:password123@mongo:27017/securepass?authSource=admin
+      JWT_SECRET: your-super-secret-jwt-key-for-development-only
+      RAZORPAY_KEY_ID: rzp_test_1DP5mmOlF5G5ag
+      RAZORPAY_KEY_SECRET: YOUR_RAZORPAY_SECRET_HERE
+      RAZORPAY_WEBHOOK_SECRET: YOUR_WEBHOOK_SECRET_HERE
+    depends_on:
+      - mongo
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+    networks:
+      - securepass-network
+    command: npm run dev
+
+  # Frontend React App
+  client:
+    build: ./client
+    container_name: securepass-client
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_API_URL: http://localhost:4000/api
+      VITE_RAZORPAY_KEY_ID: rzp_test_1DP5mmOlF5G5ag
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    networks:
+      - securepass-network
+    command: npm run dev
+
+  # Redis for Caching (Optional)
+  redis:
+    image: redis:7-alpine
+    container_name: securepass-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - securepass-network
+
+volumes:
+  mongo_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  securepass-network:
+    driver: bridge
